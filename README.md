@@ -13,6 +13,24 @@ A Telegram assistant that answers employee questions from Google Docs and links 
 | [Error Handler](workflows/error-handler.json) | Attempt to release the failed execution’s lock and alert the operator |
 | [Lock Watchdog](workflows/lock-watchdog.json) | Report stale locks and schedule data retention |
 
+## Workflow screenshots
+
+### AI Assistant
+
+![AI Assistant workflow](ai-assistant.webp)
+
+### Document Indexing
+
+![Document Indexing workflow](document-indexing.webp)
+
+### Error Handler
+
+![Error Handler workflow](error-handler.webp)
+
+### Lock Watchdog
+
+![Lock Watchdog workflow](lock-watchdog.webp)
+
 ## Try the demo
 
 Start with the [deployment guide](docs/deployment.md) and [database schema](sql/schema.sql). The exports are inactive templates. Supply credentials, IDs and a model before enabling them.
