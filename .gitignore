@@ -1,0 +1,8 @@
+.env
+.env.*
+!.env.example
+*.zip
+*.dump
+*.log
+credentials*
+.DS_Store

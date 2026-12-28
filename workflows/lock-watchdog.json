@@ -1,0 +1,230 @@
+{
+  "name": "Lock Watchdog",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        64,
+        120
+      ],
+      "id": "0e07c32c-420b-420c-ab22-cfe76197eeb9",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n    lock_name,\n    execution_id,\n    locked_at,\n    expires_at,\n    ROUND(\n        EXTRACT(EPOCH FROM (NOW() - locked_at)) / 60,\n        2\n    ) AS locked_minutes\nFROM workflow_locks\nWHERE lock_name = 'corporate_document_indexing'\n  AND expires_at <= NOW();",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        304,
+        120
+      ],
+      "id": "e5e5cccf-531f-44f7-867e-edb51cd2d052",
+      "name": "Check Stale Locks",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "8fa28d91-138e-4b31-bc06-772b0667c845",
+              "leftValue": "={{ $json.execution_id ?? '' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        544,
+        120
+      ],
+      "id": "76b79876-1e38-4fd0-bb45-4b390cd03fdd",
+      "name": "Has Stale Locks?"
+    },
+    {
+      "parameters": {
+        "chatId": "ADMIN_CHAT_ID",
+        "text": "=⚠️ RAG SYSTEM — STALE LOCK \nLock: {{ $json.lock_name }} \nExecution ID: {{ $json.execution_id }} \nDuration: {{ $json.locked_minutes }} min  \nLocked at: {{ DateTime.fromISO($json.locked_at).setZone('Europe/Kyiv').toFormat('dd.MM.yyyy HH:mm:ss') }}  \nWARNING: Lock exceeded its expected duration. \nCheck the execution status before releasing the lock manually.",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        784,
+        120
+      ],
+      "id": "a9f1d693-3c35-44f3-8287-437420e52fdd",
+      "name": "Send Lock Warning",
+      "retryOnFail": true,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 3
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        64,
+        500
+      ],
+      "id": "b1e00472-f45d-4793-bab6-0bb55792db42",
+      "name": "Daily Cleanup Trigger"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT public.cleanup_corporate_data();",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        304,
+        500
+      ],
+      "id": "ffc81192-819d-4644-a0c4-a48a61412593",
+      "name": "Cleanup Expired Data",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "content": "# Lock Watchdog | v1.0\nOperational monitoring and scheduled data retention · PostgreSQL · Telegram",
+        "width": 850,
+        "height": 150,
+        "color": 6
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -190
+      ],
+      "id": "8af29281-c5c5-4423-9cff-655587388b6e",
+      "name": "Note — Overview"
+    },
+    {
+      "parameters": {
+        "content": "## 01 | Stale lock monitoring\nEvery 15 minutes, detect expired locks and warn the administrator. No automatic unlock.",
+        "width": 1000,
+        "height": 320,
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "0bf0beef-f3ef-4c5d-8686-2d03192dc99c",
+      "name": "Note — 01 | Stale lock monitoring"
+    },
+    {
+      "parameters": {
+        "content": "## 02 | Data retention\nDaily at 03:00 (workflow timezone), call the database cleanup function.",
+        "width": 520,
+        "height": 320,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        380
+      ],
+      "id": "a518774c-ca58-479f-aa8a-a837721888a2",
+      "name": "Note — 02 | Data retention"
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Check Stale Locks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Stale Locks": {
+      "main": [
+        [
+          {
+            "node": "Has Stale Locks?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Stale Locks?": {
+      "main": [
+        [
+          {
+            "node": "Send Lock Warning",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily Cleanup Trigger": {
+      "main": [
+        [
+          {
+            "node": "Cleanup Expired Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "active": false
+}

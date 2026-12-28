@@ -1,0 +1,159 @@
+{
+  "name": "Error Handler",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        64,
+        120
+      ],
+      "id": "05b99d71-3633-42a0-908f-073802993b7d",
+      "name": "Error Trigger"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH released AS (\n    DELETE FROM workflow_locks\n    WHERE lock_name = 'corporate_document_indexing'\n      AND execution_id = $1::TEXT\n    RETURNING lock_name\n)\nSELECT EXISTS (\n    SELECT 1 FROM released\n) AS lock_released;",
+        "options": {
+          "queryReplacement": "={{ [$json.execution?.id ?? ''] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        304,
+        120
+      ],
+      "id": "14f8b66a-0266-45c2-a5ff-bef5a6dff8b7",
+      "name": "Release Failed Execution Lock",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "chatId": "ADMIN_CHAT_ID",
+        "text": "=🚨 RAG SYSTEM ERROR\n\nWorkflow: {{ $('Error Trigger').first().json.workflow?.name ?? 'Unknown' }}\n\nExecution ID: {{ $('Error Trigger').first().json.execution?.id ?? 'N/A' }}\n\nFailed Node: {{ $('Error Trigger').first().json.execution?.lastNodeExecuted ?? 'Unknown' }}\n\nError: {{ $('Error Trigger').first().json.execution?.error?.message ?? 'Unknown error' }}\n\nLock Released: {{ $json.lock_released === true ? 'Yes' : $json.lock_released === false ? 'No — lock not found or owned by another execution' : 'FAILED — manual intervention required' }}\n\nTime: {{ $now.setZone('Europe/Kyiv').toFormat('dd.MM.yyyy HH:mm:ss') }}\n\nExecution URL:\n{{ $('Error Trigger').first().json.execution?.url ?? 'N/A' }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        624,
+        120
+      ],
+      "id": "34b19b5d-bd68-40b3-8cf8-b3ad3b50429d",
+      "name": "Send a text message",
+      "retryOnFail": true,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "chatId": "ADMIN_CHAT_ID",
+        "text": "={{ [     '🚨 CRITICAL: Lock Release Failed',     '',     'Workflow: ' + $('Error Trigger').first().json.workflow.name,     'Failed Execution ID: ' + ($('Error Trigger').first().json.execution?.id ?? 'Unknown'),     'Service: PostgreSQL',     'Lock Status: UNKNOWN',     'Time: ' + $now.setZone('Europe/Kyiv').toFormat('dd.MM.yyyy HH:mm:ss'),     '',     '⚠️ Manual intervention required.',     'Check PostgreSQL connectivity and workflow_locks table.',     'Do not remove the lock until the indexing execution has stopped.' ].join('\\n') }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        624,
+        310
+      ],
+      "id": "4888b71a-ca32-49c6-8a6f-ee6bbd8829c1",
+      "name": "Notify Admin — Lock Release Failed",
+      "retryOnFail": true,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "content": "# Error Handler | v1.0\nCentral indexing failure handling · execution-owned lock recovery · Telegram alerts",
+        "width": 850,
+        "height": 150,
+        "color": 6
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -190
+      ],
+      "id": "292e43bb-710e-4325-83e6-75fe0b07c96a",
+      "name": "Note — Overview"
+    },
+    {
+      "parameters": {
+        "content": "## 01 | Failure recovery\nRelease only the lock belonging to the failed execution.",
+        "width": 520,
+        "height": 320,
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "a68fae80-8dce-4eef-ac50-ac898f77b144",
+      "name": "Note — 01 | Failure recovery"
+    },
+    {
+      "parameters": {
+        "content": "## 02 | Administrator alerts\nReport failure details or request manual intervention if lock release fails.",
+        "width": 420,
+        "height": 510,
+        "color": 2
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        560,
+        0
+      ],
+      "id": "9d097f48-2a62-427e-9c9a-be344de9fc93",
+      "name": "Note — 02 | Administrator alerts"
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Release Failed Execution Lock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Release Failed Execution Lock": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Notify Admin — Lock Release Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "active": false
+}

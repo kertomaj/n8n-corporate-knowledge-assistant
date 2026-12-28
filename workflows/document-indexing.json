@@ -1,0 +1,1814 @@
+{
+  "name": "Document Indexing",
+  "nodes": [
+    {
+      "parameters": {
+        "mode": "insert",
+        "qdrantCollection": {
+          "__rl": true,
+          "value": "corporate_knowledge",
+          "mode": "list",
+          "cachedResultName": "corporate_knowledge"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreQdrant",
+      "typeVersion": 1.4,
+      "position": [
+        2944,
+        120
+      ],
+      "id": "4bed89df-0f93-41c0-9bc0-46aa52b257cc",
+      "name": "Qdrant Vector Store"
+    },
+    {
+      "parameters": {
+        "options": {
+          "dimensions": 1536
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        2704,
+        310
+      ],
+      "id": "272f6fbf-3d17-4799-8e61-eb64481c3020",
+      "name": "Embeddings OpenAI"
+    },
+    {
+      "parameters": {
+        "dataType": "binary",
+        "loader": "textLoader",
+        "textSplittingMode": "custom",
+        "options": {
+          "metadata": {
+            "metadataValues": [
+              {
+                "name": "source",
+                "value": "={{ $('Check Document Version').item.json.name }}"
+              },
+              {
+                "name": "file_id",
+                "value": "={{ $('Check Document Version').item.json.id }}"
+              },
+              {
+                "name": "source_url",
+                "value": "={{ 'https://docs.google.com/document/d/' + $('Check Document Version').item.json.id + '/edit' }}"
+              },
+              {
+                "name": "version",
+                "value": "={{ $('Check Document Version').item.json.modifiedTime }}"
+              }
+            ]
+          }
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1.1,
+      "position": [
+        2944,
+        310
+      ],
+      "id": "2879111d-48b2-4bca-b132-16efa2595cd3",
+      "name": "Default Data Loader"
+    },
+    {
+      "parameters": {
+        "resource": "fileFolder",
+        "searchMethod": "query",
+        "queryString": "='DRIVE_FOLDER_ID' in parents and trashed = false",
+        "returnAll": true,
+        "filter": {},
+        "options": {
+          "fields": [
+            "*"
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        864,
+        120
+      ],
+      "id": "7532e8ba-f745-4452-8a53-dfdfd798d7a0",
+      "name": "Search files and folders",
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "chunkSize": 500,
+        "chunkOverlap": 100,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter",
+      "typeVersion": 1,
+      "position": [
+        2944,
+        500
+      ],
+      "id": "36ae2868-a60e-49a6-b6d5-571ed701809b",
+      "name": "Recursive Character Text Splitter"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1664,
+        120
+      ],
+      "id": "c1e1e364-548c-4e82-a7d0-2397514a3a89",
+      "name": "Loop Over Items"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "3b235db1-b0e1-459b-bb70-bb555f8f70fd",
+              "name": "id",
+              "value": "={{ $json.id }}",
+              "type": "string"
+            },
+            {
+              "id": "dcc8cbb8-b862-4cd3-b409-77541cd7f3b5",
+              "name": "name",
+              "value": "={{ $json.name }}",
+              "type": "string"
+            },
+            {
+              "id": "4a0ddc4d-f841-4d7d-a42c-a46d793fbd06",
+              "name": "modifiedTime",
+              "value": "={{ $json.modifiedTime }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1344,
+        120
+      ],
+      "id": "6134ab96-272d-41e0-b44c-f432a3e6ab07",
+      "name": "Prepare Document Metadata"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n    $1::TEXT AS id,\n    $2::TEXT AS name,\n    $3::TIMESTAMPTZ AS \"modifiedTime\",\n    d.chunks_count AS expected_chunks,\n    CASE\n        WHEN d.file_id IS NULL THEN 'new'\n        WHEN d.modified_at IS DISTINCT FROM $3::TIMESTAMPTZ THEN 'updated'\n        WHEN d.is_active = FALSE THEN 'restore'\n        ELSE 'unchanged'\n    END AS status\nFROM (SELECT 1) AS input\nLEFT JOIN corporate_documents d ON d.file_id = $1;",
+        "options": {
+          "queryBatching": "independently",
+          "queryReplacement": "={{ [$json.id, $json.name, $json.modifiedTime] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        1904,
+        120
+      ],
+      "id": "4c20ad34-751f-486b-8128-3c7262d08eb7",
+      "name": "Check Document Version"
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $('Check Document Version').item.json.id }}",
+          "mode": "id"
+        },
+        "options": {
+          "binaryPropertyName": "data",
+          "googleFileConversion": {
+            "conversion": {
+              "docsToFormat": "text/plain"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        2704,
+        120
+      ],
+      "id": "fc4dad3c-cf4e-4b4d-8a74-620d0164cae3",
+      "name": "Download files",
+      "retryOnFail": true,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "new",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "656c6b78-b72e-49b4-bb6d-5f09d3e7202e"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "New"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "7b7d3e66-6720-457f-aea0-4a4e04c74fcd",
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "updated",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Updated"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "75d8fcea-bf82-4cbb-839e-eb783999cca1",
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "unchanged",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Unchanged"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "1144c8f3-d478-42e6-8a5b-fd92ebf319fb",
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "restore",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Restore"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        2144,
+        120
+      ],
+      "id": "4683fa07-7d4c-4b31-ac6a-4930c3545030",
+      "name": "Switch"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=http://qdrant:6333/collections/corporate_knowledge/points/delete?wait=true",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {\n  filter: {\n    must: [\n      {\n        key: \"metadata.file_id\",\n        match: {\n          value: $json.file_id\n        }\n      },\n      {\n        key: \"metadata.version\",\n        range: {\n          lt: $json.active_version\n        }\n      }\n    ]\n  }\n} }}",
+        "options": {
+          "response": {
+            "response": {}
+          },
+          "timeout": 30000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        3984,
+        920
+      ],
+      "id": "128e9774-db8d-4300-ad66-609093da52ba",
+      "name": "Delete Old Vectors",
+      "retryOnFail": true,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO corporate_documents (\n    file_id,\n    file_name,\n    modified_at,\n    indexed_at,\n    chunks_count,\n    is_active,\n    quarantined_at,\n    quarantine_reason\n)\nVALUES (\n    $1,\n    $2,\n    $3::TIMESTAMPTZ,\n    NOW(),\n    $4::INTEGER,\n    TRUE,\n    NULL,\n    NULL\n)\nON CONFLICT (file_id) DO UPDATE SET\n    file_name = EXCLUDED.file_name,\n    modified_at = EXCLUDED.modified_at,\n    indexed_at = NOW(),\n    chunks_count = EXCLUDED.chunks_count,\n    is_active = TRUE,\n    quarantined_at = NULL,\n    quarantine_reason = NULL\nRETURNING *;",
+        "options": {
+          "queryBatching": "single",
+          "queryReplacement": "={{ [\n  $json.metadata.file_id,\n  $json.metadata.source,\n  $json.metadata.version,\n  $json.chunks_count\n] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        3984,
+        120
+      ],
+      "id": "9f8c297a-c8ed-4555-9eae-85e0382bbd69",
+      "name": "Save Document Version",
+      "executeOnce": false
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst metadata = items[0].json.metadata;\n\nreturn [{\n  json: {\n    metadata,\n    chunks_count: items.length\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3264,
+        120
+      ],
+      "id": "bb6ffd0e-3933-4ba1-930f-33693f760c76",
+      "name": "Aggregate Document Chunks"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT file_id, file_name\nFROM corporate_documents;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        1664,
+        920
+      ],
+      "id": "0f40fdf9-32b5-42b4-9925-fe795460702a",
+      "name": "Get Indexed Documents",
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const driveFiles = $('Prepare Document Metadata').all();\nconst indexedFiles = $input.all();\n\nif (\n  driveFiles.length === 0 ||\n  driveFiles.some(item => !item.json.id)\n) {\n  throw new Error('Invalid Google Drive file list');\n}\n\nconst activeIds = new Set(\n  driveFiles.map(item => item.json.id)\n);\n\nconst deleted = indexedFiles\n  .filter(item => !activeIds.has(item.json.file_id))\n  .map(item => ({\n    json: {\n      file_id: item.json.file_id,\n      file_name: item.json.file_name,\n      status: 'deleted'\n    }\n  }));\n\nif (deleted.length === 0) {\n  return [{\n    json: {\n      status: 'no_deleted_documents'\n    }\n  }];\n}\n\nreturn deleted;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1904,
+        920
+      ],
+      "id": "16a3de87-eef9-427e-bc4e-5ad56d51d2ac",
+      "name": "Detect Deleted Documents",
+      "alwaysOutputData": false
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://www.googleapis.com/drive/v3/files/' + $json.file_id }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "fields",
+              "value": "id,name,trashed,parents"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1904,
+        1110
+      ],
+      "id": "ac5c45ed-2f67-4aa3-8a71-aaa62d63552f",
+      "name": "Verify Deleted Document",
+      "retryOnFail": true,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "99cefa52-e5e6-4836-8ad0-0cece98496ca",
+              "leftValue": "={{ $json.body.trashed }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "6a187fe7-d9a6-44d4-a02f-ec6399ea3752",
+              "leftValue": "={{ Array.isArray($json.body.parents) && !$json.body.parents.includes('DRIVE_FOLDER_ID') }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "or"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        2464,
+        920
+      ],
+      "id": "2fcd30c0-6911-4bdf-98c7-ba55e70bf647",
+      "name": "Confirm Deletion"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://qdrant:6333/collections/corporate_knowledge/points/delete?wait=true",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {\n    filter: {\n        must: [\n            {\n                key: \"metadata.file_id\",\n                match: {\n                    value: $json.file_id\n                }\n            }\n        ]\n    }\n} }}",
+        "options": {
+          "response": {
+            "response": {}
+          },
+          "timeout": 30000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        2944,
+        920
+      ],
+      "id": "e501dde0-4427-49b9-b92f-46db9b4cd994",
+      "name": "Delete Document Vectors",
+      "retryOnFail": true,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "DELETE FROM corporate_documents\nWHERE file_id = $1\n  AND is_active = FALSE\nRETURNING file_id, file_name;",
+        "options": {
+          "queryBatching": "independently",
+          "queryReplacement": "={{ [$('Deactivate Document').item.json.file_id] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        3184,
+        920
+      ],
+      "id": "bd08c226-cbe3-4e36-a0f9-d638a61fe4fa",
+      "name": "Delete Document Record",
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://qdrant:6333/collections/corporate_knowledge/points/delete?wait=true",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {\n  filter: {\n    must: [\n      {\n        key: \"metadata.file_id\",\n        match: {\n          value: $('Check Document Version').item.json.id\n        }\n      },\n      {\n        key: \"metadata.version\",\n        match: {\n          value: $('Check Document Version').item.json.modifiedTime\n        }\n      }\n    ]\n  }\n} }}",
+        "options": {
+          "response": {
+            "response": {}
+          },
+          "timeout": 30000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        2464,
+        120
+      ],
+      "id": "c767484b-d1df-4fa3-a1e6-75c73479a06b",
+      "name": "Clean Incomplete Version",
+      "retryOnFail": true,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://qdrant:6333/collections/corporate_knowledge/points/count",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {\n  filter: {\n    must: [\n      {\n        key: \"metadata.file_id\",\n        match: {\n          value: $json.metadata.file_id\n        }\n      },\n      {\n        key: \"metadata.version\",\n        match: {\n          value: $json.metadata.version\n        }\n      }\n    ]\n  },\n  exact: true\n} }}",
+        "options": {
+          "response": {
+            "response": {}
+          },
+          "timeout": 30000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        3504,
+        120
+      ],
+      "id": "a51f3dba-225a-4f64-9641-a79d858cea34",
+      "name": "Verify Indexed Chunks",
+      "retryOnFail": true,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "jsCode": "const document = $('Aggregate Document Chunks').item.json;\n\nconst expected = document.chunks_count;\nconst actual = $input.first().json.result?.count;\n\nif (\n  !Number.isInteger(expected) ||\n  expected <= 0 ||\n  actual !== expected\n) {\n  throw new Error(\n    `Chunk count mismatch for ${document.metadata.source}: ` +\n    `expected ${expected}, actual ${actual}`\n  );\n}\n\nreturn [{\n  json: {\n    ...document,\n    verified: true\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3744,
+        120
+      ],
+      "id": "35619ef7-7e48-468f-90c5-a39bd91d508a",
+      "name": "Validate Chunk Count"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH acquired AS (\n    INSERT INTO workflow_locks (\n        lock_name,\n        execution_id,\n        locked_at,\n        expires_at\n    )\n    VALUES (\n        'corporate_document_indexing',\n        $1::TEXT,\n        NOW(),\n        NOW() + INTERVAL '30 minutes'\n    )\n    ON CONFLICT (lock_name) DO NOTHING\n    RETURNING execution_id\n)\nSELECT EXISTS (\n    SELECT 1 FROM acquired\n) AS lock_acquired;",
+        "options": {
+          "queryReplacement": "={{ [$execution.id] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        304,
+        120
+      ],
+      "id": "65bf1294-02fb-4c0c-99bd-5083226228a6",
+      "name": "Acquire Lock"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "4c110b04-d8a6-4398-b3d3-660a96a0c8de",
+              "leftValue": "={{ $json.lock_acquired }}",
+              "rightValue": "={{ $json.lock_acquired }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        544,
+        120
+      ],
+      "id": "6edbea6e-57ba-4263-bafa-c3b313b698b1",
+      "name": "Lock Acquired?"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH released AS (\n    DELETE FROM workflow_locks\n    WHERE lock_name = 'corporate_document_indexing'\n      AND execution_id = $1::TEXT\n    RETURNING lock_name\n)\nSELECT EXISTS (\n    SELECT 1 FROM released\n) AS lock_released;",
+        "options": {
+          "queryReplacement": "={{ [$execution.id] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        4224,
+        920
+      ],
+      "id": "fa864f54-9902-4887-99db-b3f6ed178e18",
+      "name": "Release Lock"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "4555225d-5f9b-4393-94f2-f530cabf3c62",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "deleted",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        2144,
+        920
+      ],
+      "id": "4b6db2f6-24dd-4dde-b64d-cd899a104cb8",
+      "name": "Has Deleted Documents"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1664,
+        1110
+      ],
+      "id": "db1eda6e-c8ba-4801-bb10-c9438a70ad1d",
+      "name": "Loop Deleted Documents"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n    file_id,\n    file_name,\n    TO_CHAR(\n        modified_at AT TIME ZONE 'UTC',\n        'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'\n    ) AS active_version,\n    indexed_at\nFROM corporate_documents\nWHERE indexed_at <= NOW() - INTERVAL '24 hours';",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        3504,
+        920
+      ],
+      "id": "d617010a-0f55-48ab-8b22-164aa03c7adb",
+      "name": "Get Cleanup Candidates",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "365789ca-83b9-4e67-9931-14d5037c9242",
+              "leftValue": "={{ $json.file_id ?? '' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        3744,
+        920
+      ],
+      "id": "84995d4e-13cc-49f7-b78f-e3ad8349b069",
+      "name": "Has Cleanup Candidates?"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        64,
+        120
+      ],
+      "id": "2e276bfb-b8fd-4f09-a4db-0a9448b0e777",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "20b0dd45-5bfb-4f2b-8021-93e7b864592a",
+              "leftValue": "={{ $json.id ?? '' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1104,
+        120
+      ],
+      "id": "b368a0d5-effc-451a-891f-888ad64b1c35",
+      "name": "Has Documents?"
+    },
+    {
+      "parameters": {
+        "chatId": "ADMIN_CHAT_ID",
+        "text": "⚠️ RAG SYSTEM — EMPTY FOLDER\n\nNo documents found in Google Drive.\n\nIndexing skipped to prevent accidental deletion of the knowledge base.\n\nExisting vectors and document records have been preserved.\n\nPlease check the Google Drive folder.",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        864,
+        500
+      ],
+      "id": "26e15650-9f6e-401d-b71d-73a5c95885a5",
+      "name": "Send Empty Folder Warning",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.statusCode }}",
+                    "rightValue": 200,
+                    "operator": {
+                      "type": "number",
+                      "operation": "equals"
+                    },
+                    "id": "0c71cb12-46cc-4d5f-995e-efee84c437d3"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Success"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "50a89c93-a7d3-4438-b663-8e8e4bb7bb09",
+                    "leftValue": "={{ $json.statusCode }}",
+                    "rightValue": 404,
+                    "operator": {
+                      "type": "number",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Not Found"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        2144,
+        1110
+      ],
+      "id": "bc9d852e-3d4a-4a48-8a31-f2b2254f2ebf",
+      "name": "Check Drive Response"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE corporate_documents\nSET\n    is_active = FALSE,\n    quarantined_at = NOW(),\n    quarantine_reason = 'Google Drive API: 404 Not Found'\nWHERE file_id = $1::TEXT\n  AND is_active = TRUE\nRETURNING\n    file_id,\n    file_name,\n    is_active,\n    quarantined_at,\n    quarantine_reason;",
+        "options": {
+          "queryReplacement": "={{ [$('Loop Deleted Documents').item.json.file_id] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        2464,
+        1300
+      ],
+      "id": "c7f767a1-e618-42cc-9ac6-f3ac54b582a5",
+      "name": "Quarantine Document",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://qdrant:6333/collections/corporate_knowledge/points/count",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {\n  filter: {\n    must: [\n      {\n        key: \"metadata.file_id\",\n        match: {\n          value: $json.id\n        }\n      },\n      {\n        key: \"metadata.version\",\n        match: {\n          value: $json.modifiedTime\n        }\n      }\n    ]\n  },\n  exact: true\n} }}",
+        "options": {
+          "response": {
+            "response": {}
+          },
+          "timeout": 30000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1664,
+        500
+      ],
+      "id": "3482d171-0296-4c8d-9ab1-61a15d81fd9e",
+      "name": "Verify Quarantined Vectors",
+      "retryOnFail": true,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "1422f183-9dfd-4ff4-8c08-232efcf2d1cf",
+              "leftValue": "={{ \n  Number.isInteger($('Check Document Version').item.json.expected_chunks)\n  && $('Check Document Version').item.json.expected_chunks > 0\n  && $json.result?.count === $('Check Document Version').item.json.expected_chunks\n}}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1904,
+        500
+      ],
+      "id": "e6bf5fc1-b53f-4290-a339-845a43153ba8",
+      "name": "Validate Quarantined Vectors"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE corporate_documents\nSET\n    is_active = TRUE,\n    quarantined_at = NULL,\n    quarantine_reason = NULL\nWHERE file_id = $1::TEXT\n  AND modified_at = $2::TIMESTAMPTZ\n  AND is_active = FALSE\nRETURNING\n    file_id,\n    file_name,\n    is_active,\n    modified_at,\n    chunks_count;",
+        "options": {
+          "queryReplacement": "={{ [   $('Check Document Version').item.json.id,   $('Check Document Version').item.json.modifiedTime ] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        2144,
+        500
+      ],
+      "id": "d55fe948-5802-47e5-b3d7-75a689389b07",
+      "name": "Restore Document",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "f1712cf2-9997-4821-96d7-104a8eb95757",
+              "leftValue": "={{ $json.file_id ?? '' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        2704,
+        1300
+      ],
+      "id": "76f1ddc6-7508-4799-924b-b108c00efccc",
+      "name": "New Quarantine?"
+    },
+    {
+      "parameters": {
+        "chatId": "ADMIN_CHAT_ID",
+        "text": "=⚠️ DOCUMENT QUARANTINED\n📄 Document: {{ $json.file_name }} \n🆔 File ID: {{ $json.file_id }} \n❗ Reason: {{ $json.quarantine_reason }} \n🕒 Time: {{ new Date($json.quarantined_at).toLocaleString('uk-UA', { timeZone: 'Europe/Kyiv' }) }}  \n🔒 RAG retrieval: Disabled 💾 \nQdrant vectors: Preserved  The document will be automatically restored when access becomes available and validation succeeds.",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2944,
+        1300
+      ],
+      "id": "51ade392-2b7a-40b3-b3ca-e07ec4210eba",
+      "name": "Send Quarantine Warning",
+      "retryOnFail": true,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "errorMessage": "={{    'Google Drive API Error | HTTP ' +   ($json.statusCode ?? 'Unknown') +   ' | File ID: ' +   $('Loop Deleted Documents').item.json.file_id +   ' | Message: ' +   ($json.body?.error?.message ?? 'Unknown API error') }}"
+      },
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        2464,
+        1490
+      ],
+      "id": "b702d546-8157-42d2-9cba-e12296245c78",
+      "name": "Handle Drive API Error"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE corporate_documents\nSET\n    is_active = FALSE,\n    quarantined_at = COALESCE(quarantined_at, NOW()),\n    quarantine_reason = 'Confirmed Google Drive deletion'\nWHERE file_id = $1\nRETURNING file_id, file_name, is_active;",
+        "options": {
+          "queryReplacement": "={{ [$('Loop Deleted Documents').item.json.file_id] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        2704,
+        920
+      ],
+      "id": "16803537-fa20-4582-b374-6b91f8cf3a47",
+      "name": "Deactivate Document"
+    },
+    {
+      "parameters": {
+        "content": "# Document Indexing | v1.0\nIncremental Google Drive synchronization · PostgreSQL registry · Qdrant vectors\n\nScheduled every 15 minutes; version-aware indexing and safe deletion.",
+        "width": 850,
+        "height": 150,
+        "color": 6
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -190
+      ],
+      "id": "86b7e1b4-8502-4fa1-8605-fc8a8a050d8e",
+      "name": "Note — Overview"
+    },
+    {
+      "parameters": {
+        "content": "## 01 | Schedule & lock\nAcquire an execution-owned lock before synchronization.",
+        "width": 760,
+        "height": 320,
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "e5319f3b-7d80-4f83-8119-4555d9d544cb",
+      "name": "Note — 01 | Schedule & lock"
+    },
+    {
+      "parameters": {
+        "content": "## 02 | Discovery\nList Drive documents and prepare metadata; guard against an empty folder.",
+        "width": 760,
+        "height": 320,
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        800,
+        0
+      ],
+      "id": "f1976671-57b1-4bf8-b00f-40dbb5452d27",
+      "name": "Note — 02 | Discovery"
+    },
+    {
+      "parameters": {
+        "content": "## 03 | Version routing\nProcess documents individually: new, updated, unchanged or restore.",
+        "width": 760,
+        "height": 320,
+        "color": 1
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1600,
+        0
+      ],
+      "id": "c9b06c9e-27e9-4732-86b7-c2ff51f60f9c",
+      "name": "Note — 03 | Version routing"
+    },
+    {
+      "parameters": {
+        "content": "## 04 | Index document\nClean the target version, download text, split and embed into Qdrant.",
+        "width": 760,
+        "height": 700,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2400,
+        0
+      ],
+      "id": "4babad39-eaf2-42a7-aebe-74647eca3dc6",
+      "name": "Note — 04 | Index document"
+    },
+    {
+      "parameters": {
+        "content": "## 05 | Verify & commit\nCompare exact vector counts before committing the active document version.",
+        "width": 1000,
+        "height": 320,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3200,
+        0
+      ],
+      "id": "3d752a0a-1573-497e-abbd-1f63dc2625dc",
+      "name": "Note — 05 | Verify & commit"
+    },
+    {
+      "parameters": {
+        "content": "## 06 | Restore quarantine\nReuse preserved vectors only when the expected chunk count matches.",
+        "width": 760,
+        "height": 320,
+        "color": 1
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1600,
+        380
+      ],
+      "id": "7dde41f5-0281-4abe-bf07-3a751ba78590",
+      "name": "Note — 06 | Restore quarantine"
+    },
+    {
+      "parameters": {
+        "content": "## 07 | Reconcile missing files\nCompare the registry with the Drive listing and verify missing files individually.",
+        "width": 760,
+        "height": 510,
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1600,
+        800
+      ],
+      "id": "161d50c2-9c7f-4dd4-b080-108140a2faf1",
+      "name": "Note — 07 | Reconcile missing files"
+    },
+    {
+      "parameters": {
+        "content": "## 08 | Confirmed deletion\nDeactivate before deleting vectors and the registry record.",
+        "width": 1000,
+        "height": 320,
+        "color": 2
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2400,
+        800
+      ],
+      "id": "bde34a46-c98b-4f9d-8a56-fb7158e0e013",
+      "name": "Note — 08 | Confirmed deletion"
+    },
+    {
+      "parameters": {
+        "content": "## 09 | Quarantine & API errors\nQuarantine HTTP 404 without deleting vectors; stop on other unexpected responses.",
+        "width": 760,
+        "height": 510,
+        "color": 2
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2400,
+        1180
+      ],
+      "id": "8cdf400e-65a9-44ee-a37d-7d775f882f30",
+      "name": "Note — 09 | Quarantine & API errors"
+    },
+    {
+      "parameters": {
+        "content": "## 10 | Cleanup & unlock\nSelect records older than 24 hours, request old-vector cleanup and release the owned lock.",
+        "width": 1000,
+        "height": 320,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3440,
+        800
+      ],
+      "id": "2a32f2b3-1aa5-4b0a-8e32-0bad24a1fc78",
+      "name": "Note — 10 | Cleanup & unlock"
+    },
+    {
+      "parameters": {
+        "content": "## 11 | Empty folder protection\nWarn the administrator and preserve existing knowledge.",
+        "width": 420,
+        "height": 320,
+        "color": 2
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        800,
+        380
+      ],
+      "id": "1412650d-62c0-48ac-99f8-00f937200c82",
+      "name": "Note — 11 | Empty folder protection"
+    }
+  ],
+  "connections": {
+    "Embeddings OpenAI": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Qdrant Vector Store",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Default Data Loader": {
+      "ai_document": [
+        [
+          {
+            "node": "Qdrant Vector Store",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search files and folders": {
+      "main": [
+        [
+          {
+            "node": "Has Documents?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recursive Character Text Splitter": {
+      "ai_textSplitter": [
+        [
+          {
+            "node": "Default Data Loader",
+            "type": "ai_textSplitter",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [
+          {
+            "node": "Get Indexed Documents",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Check Document Version",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Qdrant Vector Store": {
+      "main": [
+        [
+          {
+            "node": "Aggregate Document Chunks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Document Metadata": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download files": {
+      "main": [
+        [
+          {
+            "node": "Qdrant Vector Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Document Version": {
+      "main": [
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch": {
+      "main": [
+        [
+          {
+            "node": "Clean Incomplete Version",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Clean Incomplete Version",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Verify Quarantined Vectors",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete Old Vectors": {
+      "main": [
+        [
+          {
+            "node": "Release Lock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Document Version": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate Document Chunks": {
+      "main": [
+        [
+          {
+            "node": "Verify Indexed Chunks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Indexed Documents": {
+      "main": [
+        [
+          {
+            "node": "Detect Deleted Documents",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Detect Deleted Documents": {
+      "main": [
+        [
+          {
+            "node": "Has Deleted Documents",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Deleted Document": {
+      "main": [
+        [
+          {
+            "node": "Check Drive Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confirm Deletion": {
+      "main": [
+        [
+          {
+            "node": "Deactivate Document",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Loop Deleted Documents",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete Document Vectors": {
+      "main": [
+        [
+          {
+            "node": "Delete Document Record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean Incomplete Version": {
+      "main": [
+        [
+          {
+            "node": "Download files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Indexed Chunks": {
+      "main": [
+        [
+          {
+            "node": "Validate Chunk Count",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Chunk Count": {
+      "main": [
+        [
+          {
+            "node": "Save Document Version",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Acquire Lock": {
+      "main": [
+        [
+          {
+            "node": "Lock Acquired?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lock Acquired?": {
+      "main": [
+        [
+          {
+            "node": "Search files and folders",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Has Deleted Documents": {
+      "main": [
+        [
+          {
+            "node": "Loop Deleted Documents",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get Cleanup Candidates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Deleted Documents": {
+      "main": [
+        [
+          {
+            "node": "Get Cleanup Candidates",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Verify Deleted Document",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete Document Record": {
+      "main": [
+        [
+          {
+            "node": "Loop Deleted Documents",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Cleanup Candidates": {
+      "main": [
+        [
+          {
+            "node": "Has Cleanup Candidates?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Cleanup Candidates?": {
+      "main": [
+        [
+          {
+            "node": "Delete Old Vectors",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Release Lock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Acquire Lock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Documents?": {
+      "main": [
+        [
+          {
+            "node": "Prepare Document Metadata",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Empty Folder Warning",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Empty Folder Warning": {
+      "main": [
+        [
+          {
+            "node": "Release Lock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Drive Response": {
+      "main": [
+        [
+          {
+            "node": "Confirm Deletion",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Quarantine Document",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Handle Drive API Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Quarantined Vectors": {
+      "main": [
+        [
+          {
+            "node": "Validate Quarantined Vectors",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Quarantined Vectors": {
+      "main": [
+        [
+          {
+            "node": "Restore Document",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Clean Incomplete Version",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Restore Document": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Quarantine Document": {
+      "main": [
+        [
+          {
+            "node": "New Quarantine?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "New Quarantine?": {
+      "main": [
+        [
+          {
+            "node": "Send Quarantine Warning",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Loop Deleted Documents",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Quarantine Warning": {
+      "main": [
+        [
+          {
+            "node": "Loop Deleted Documents",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deactivate Document": {
+      "main": [
+        [
+          {
+            "node": "Delete Document Vectors",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner",
+    "executionTimeout": 1500
+  },
+  "active": false
+}
